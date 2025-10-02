@@ -1,0 +1,75 @@
+
+def compute_channel_labels(labels, min_neighbors=10):
+    """
+    Compute channel_label for each channel based on label sequences.
+    Uses the same logic as dataset.py to determine if a channel should be marked as UNBEWERTBAR.
+    
+    Args:
+        labels: (time, channels) array of labels
+        min_neighbors: minimum consecutive spikes to mark channel as UNBEWERTBAR
+    
+    Returns:
+        channel_labels: array of channel_label values (one per channel)
+    """
+    channel_labels = []
+    labels_ch_first = labels.T  # (channels, time)
+    
+    for lab_seq in labels_ch_first:
+        if CHANNEL_LABEL_UNBEWERTBAR in lab_seq:
+            channel_labels.append(CHANNEL_LABEL_UNBEWERTBAR)
+        else:
+            count = 0
+            found = False
+            for lab in lab_seq:
+                if lab == LABEL_SPIKE:
+                    count += 1
+                    if count >= min_neighbors:
+                        found = True
+                        break
+                else:
+                    count = 0
+            channel_labels.append(CHANNEL_LABEL_UNBEWERTBAR if found else CHANNEL_LABEL_NORMAL)
+    
+    return np.array(channel_labels, dtype=np.int32)
+
+def determine_valid_channels(channel_labels):
+    """
+    Determine valid channels based on channel_label values from dataset.
+    Returns list of valid channels and list of skipped channels.
+    
+    Args:
+        channel_labels: array of channel_label values (one per channel)
+    """
+    valid_channels = []
+    skipped_channels = []
+    for ch in range(len(channel_labels)):
+        if channel_labels[ch] == CHANNEL_LABEL_UNBEWERTBAR:
+            skipped_channels.append(ch)
+        else:
+            valid_channels.append(ch)
+    return valid_channels, skipped_channels
+
+def process_labeled_file(original_labels, final_preds_mean, file_basename, 
+                        all_original_labels, all_labels, all_predictions, per_channel_data,
+                        skip_invalid_channels=True, channel_labels=None, min_neighbors=10):
+    """
+    Process a file with labels for metrics calculation.
+    Returns True if valid channels were found and processed, False otherwise.
+    
+    Args:
+        skip_invalid_channels: If True, skip channels with CHANNEL_LABEL_UNBEWERTBAR.
+                              If False, include all channels in metrics.
+        channel_labels: array of channel_label values from dataset (one per channel).
+                       If None, will be computed from labels.
+        min_neighbors: minimum consecutive spikes to mark channel as UNBEWERTBAR (default: 10)
+    """
+    # Compute channel_labels if not provided
+    if channel_labels is None:
+        channel_labels = compute_channel_labels(original_labels, min_neighbors=min_neighbors)
+    
+    merged_labels = merge_labels_for_metrics(original_labels)
+    
+    if skip_invalid_channels:
+        valid_channels, skipped_channels = determine_valid_channels(channel_labels)
+        if skipped_channels:
+            print(f"Skipping channel(s) (CHANNEL_LABEL_UNBEWERTBAR) for metrics: {skipped_channels}")
